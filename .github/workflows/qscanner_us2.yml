@@ -1,0 +1,105 @@
+# .github/workflows/qscanner-scan.yml
+#
+# Scans source code and the built container image with Qualys QScanner.
+#
+# Secrets required (Settings > Secrets and variables > Actions):
+#   QUALYS_ACCESS_TOKEN_US2        current auth
+#   QUALYS_CLIENT_ID / _SECRET     if your subscription has moved to OAuth
+#
+# Reports are uploaded as workflow artifacts rather than to the Security tab,
+# since Code Scanning needs Advanced Security on a private repo.
+
+name: QScanner security scan
+
+on:
+  push:
+    branches: [main, us2]
+  pull_request:
+    branches: [main, us2]
+  workflow_dispatch:
+    inputs:
+      log_level:
+        description: QScanner log level
+        type: choice
+        options: [info, debug]
+        default: info
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: trurisk-insights
+  QSCANNER_GATEWAY_URL: https://gateway.qg2.apps.qualys.com
+  QSCANNER_LOG_LEVEL: ${{ inputs.log_level || 'info' }}
+
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      QUALYS_ACCESS_TOKEN: ${{ secrets.QUALYS_ACCESS_TOKEN_US2 }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download QScanner
+        run: |
+          curl -sSL -o download_qscanner.sh \
+            "https://www.qualys.com/qscanner/download/latest/download_qscanner.sh"
+          chmod +x download_qscanner.sh
+          ./download_qscanner.sh
+          echo "$PWD/linux-amd64" >> "$GITHUB_PATH"
+          qscanner --version || true
+
+      - name: Code scan
+        run: |
+          qscanner \
+            --gateway-url "$QSCANNER_GATEWAY_URL" \
+            --access-token "$QUALYS_ACCESS_TOKEN" \
+            --log-level "$QSCANNER_LOG_LEVEL" \
+            code "$GITHUB_WORKSPACE" \
+            --scan-types sca,compliance \
+            --compliance-benchmarks AI_NIST_RMF,AI_EU_ACT,AI_PCI_DSS
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image scan
+        run: |
+          qscanner \
+            --gateway-url "$QSCANNER_GATEWAY_URL" \
+            --access-token "$QUALYS_ACCESS_TOKEN" \
+            --log-level "$QSCANNER_LOG_LEVEL" \
+            image "$IMAGE_NAME:$GITHUB_SHA" \
+            --report-format sarif
+
+      - name: Collect reports
+        if: always()
+        run: |
+          mkdir -p reports
+          find "$HOME" -maxdepth 6 -iname '*Report.sarif.json' \
+            -exec cp {} reports/ \; 2>/dev/null || true
+          ls -la reports
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qscanner-reports-${{ github.sha }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 30
