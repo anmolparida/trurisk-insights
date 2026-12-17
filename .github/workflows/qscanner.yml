@@ -13,9 +13,9 @@ name: QScanner security scan
 
 on:
   push:
-    branches: [main, us2]
+    branches: [main, ca1, us2]
   pull_request:
-    branches: [main, us2]
+    branches: [main, ca1, us2]
   workflow_dispatch:
     inputs:
       log_level:
@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      QUALYS_ACCESS_TOKEN: ${{ secrets.QUALYS_ACCESS_TOKEN_US2 }}
+      QUALYS_ACCESS_TOKEN: ${{ secrets.QUALYS_ACCESS_TOKEN_CA }}
 
     steps:
       - name: Checkout code
