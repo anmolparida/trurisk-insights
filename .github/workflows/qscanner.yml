@@ -2,11 +2,15 @@
 #
 # Scans source code and the built container image with Qualys QScanner.
 #
-# Secrets required (Settings > Secrets and variables > Actions):
-#   QUALYS_ACCESS_TOKEN_US2        current auth
-#   QUALYS_CLIENT_ID / _SECRET     if your subscription has moved to OAuth
+# AUTH: two methods, OAuth active, access token kept commented below.
+#   OAuth (active)   secrets: CLIENT_ID_CA1, CLIENT_SECRET_CA1
+#                    Needs OAuth enabled on your subscription. If it is not,
+#                    QScanner returns an auth error and Qualys Support must
+#                    enable it. Flags: --client-id / --client-secret
+#   Access token     secret: QUALYS_ACCESS_TOKEN_US2
+#                    Deprecated as of QScanner 5.3.0. Flag: --access-token
 #
-# Reports are uploaded as workflow artifacts rather than to the Security tab,
+# Reports upload as workflow artifacts rather than to the Security tab,
 # since Code Scanning needs Advanced Security on a private repo.
 
 name: QScanner security scan
@@ -33,7 +37,9 @@ concurrency:
 
 env:
   IMAGE_NAME: trurisk-insights
-  QSCANNER_GATEWAY_URL: https://gateway.qg2.apps.qualys.com
+  # Gateway must match the platform the credentials belong to.
+  QSCANNER_GATEWAY_URL: https://gateway.qg1.apps.qualys.ca    # CA1
+  # QSCANNER_GATEWAY_URL: https://gateway.qg2.apps.qualys.com # US2
   QSCANNER_LOG_LEVEL: ${{ inputs.log_level || 'info' }}
 
 jobs:
@@ -41,7 +47,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      QUALYS_ACCESS_TOKEN: ${{ secrets.QUALYS_ACCESS_TOKEN_CA }}
+      # --- OAuth (active) ---
+      QUALYS_CLIENT_ID: ${{ secrets.CLIENT_ID_CA1 }}
+      QUALYS_CLIENT_SECRET: ${{ secrets.CLIENT_SECRET_CA1 }}
+      # --- Access token (deprecated, kept for fallback) ---
+      # QUALYS_ACCESS_TOKEN: ${{ secrets.QUALYS_ACCESS_TOKEN_US2 }}
 
     steps:
       - name: Checkout code
@@ -60,11 +70,21 @@ jobs:
         run: |
           qscanner \
             --gateway-url "$QSCANNER_GATEWAY_URL" \
-            --access-token "$QUALYS_ACCESS_TOKEN" \
+            --client-id "$QUALYS_CLIENT_ID" \
+            --client-secret "$QUALYS_CLIENT_SECRET" \
             --log-level "$QSCANNER_LOG_LEVEL" \
             code "$GITHUB_WORKSPACE" \
             --scan-types sca,compliance \
             --compliance-benchmarks AI_NIST_RMF,AI_EU_ACT,AI_PCI_DSS
+
+          # --- Access token alternative (swap the two auth lines above) ---
+          # qscanner \
+          #   --gateway-url "$QSCANNER_GATEWAY_URL" \
+          #   --access-token "$QUALYS_ACCESS_TOKEN" \
+          #   --log-level "$QSCANNER_LOG_LEVEL" \
+          #   code "$GITHUB_WORKSPACE" \
+          #   --scan-types sca,compliance \
+          #   --compliance-benchmarks AI_NIST_RMF,AI_EU_ACT,AI_PCI_DSS
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
@@ -82,10 +102,19 @@ jobs:
         run: |
           qscanner \
             --gateway-url "$QSCANNER_GATEWAY_URL" \
-            --access-token "$QUALYS_ACCESS_TOKEN" \
+            --client-id "$QUALYS_CLIENT_ID" \
+            --client-secret "$QUALYS_CLIENT_SECRET" \
             --log-level "$QSCANNER_LOG_LEVEL" \
             image "$IMAGE_NAME:$GITHUB_SHA" \
             --report-format sarif
+
+          # --- Access token alternative ---
+          # qscanner \
+          #   --gateway-url "$QSCANNER_GATEWAY_URL" \
+          #   --access-token "$QUALYS_ACCESS_TOKEN" \
+          #   --log-level "$QSCANNER_LOG_LEVEL" \
+          #   image "$IMAGE_NAME:$GITHUB_SHA" \
+          #   --report-format sarif
 
       - name: Collect reports
         if: always()
