@@ -9,7 +9,7 @@
 # Reports are uploaded as workflow artifacts rather than to the Security tab,
 # since Code Scanning needs Advanced Security on a private repo.
 
-name: QScanner security scan
+name: QScanner security scan 
 
 on:
   push:
