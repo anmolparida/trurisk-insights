@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TotalAI container insights runbook</title>
+<meta name="claude:search" content="A deployment runbook for lighting up Qualys TotalAI insights on publicly exposed containers using the Container Runtime Sensor and the unified qualys-tc Helm chart. It lists each insight with the signals it needs, a one-click install script, a lab workload to prove detection, validation steps and open questions. Styled as a transit-authority technical bulletin in deep green with copyable code blocks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1513);--ink:light-dark(#122520,#e4eee9);--mute:light-dark(#4f625d,#9fb3ad);--line:light-dark(#d7e2de,#24332f);--card:light-dark(#f3f7f5,#14201d);--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--acc:light-dark(#00695a,#8fd9b6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0 0 .5em}
+h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:19px;line-height:1.25}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}section{padding:56px 0;border-top:1px solid var(--line)}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+pre{background:#0b1f1b;color:#dff3ea;padding:16px;border-radius:10px;margin:0}pre code{font-size:13px;overflow-wrap:normal}
+html{scroll-padding-top:72px}a{color:var(--acc)}
+p{max-width:72ch}.mute{color:var(--mute)}.small{font-size:13.5px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:var(--g);color:#fff;padding:52px 0 44px}
+.hero h1{font-size:clamp(32px,5vw,52px);max-width:18ch;color:#fff}
+.hero p{color:#d5ebe2;font-size:17px}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:40px;align-items:center}
+@media(max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:28px;border-top:1px solid #2f6b60}
+.figs div{padding:14px 12px 0 0}.figs b{display:block;font:700 40px/1 "Inter Tight";color:var(--lime)}.figs span{font-size:13.5px;color:#cfe5dc}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.col h4{margin:0 0 8px;font:600 13.5px Inter;color:var(--lime)}
+.node{background:#0a5a4d;border:1px solid #2f7d6f;border-radius:8px;padding:9px 11px;margin-bottom:8px;font-size:14px;line-height:1.35}
+.node small{display:block;color:#bfe0d4;font-size:12.5px}
+.node.hot{background:var(--lime);color:#0b2f28;border-color:var(--lime)}.node.hot small{color:#2f5a4f}
+.node.warn{border-color:var(--coral);border-style:dashed}
+.arrow{color:var(--lime);text-align:center;font-size:13px}
+</style>
+<header class="hero">
+ <div class="w hgrid">
+  <div>
+   <h1>One Helm install lights up TotalAI's container insights</h1>
+   <p>Every insight on your list is a join of three things: AI found in a container, that container being reachable from the internet, and a risk on top. One <code style="color:var(--lime)">qualys-tc</code> release with the General sensor, Cluster sensor and Container Runtime Sensor (CRS) supplies the container side. A TotalCloud connector supplies exposure and IAM. Do the connector once, then the cluster side is one command per cluster.</p>
+   <div class="figs">
+    <div><b>22</b><span>insights requested</span></div>
+    <div><b>12</b><span>documented with control IDs (CS 1.44)</span></div>
+    <div><b>10</b><span>AI Code variants not yet in public docs</span></div>
+   </div>
+  </div>
+  <div class="flow" aria-label="Data flow from sensors to insights">
+   <div class="col"><h4>Collect</h4>
+    <div class="node">General sensor<small>image + container scans: vulns, SCA, secrets, malware, AI packages and model files</small></div>
+    <div class="node">Container Runtime Sensor<small>eBPF: processes, files, DNS, packages in use, runtime alerts</small></div>
+    <div class="node">Cluster sensor<small>K8s objects: services, ingress, workload identity</small></div>
+    <div class="node warn">TotalCloud connector<small>public reachability, IAM permissions (one-time setup)</small></div>
+   </div>
+   <div class="col"><h4>Correlate</h4>
+    <div class="node">AI on container<small>MCP server, AI software, AI model, AI code</small></div>
+    <div class="node">Publicly exposed</div>
+    <div class="node">Risk modifier<small>TruRisk &gt; 800, critical exploitable vuln, secrets, malware, excessive or wildcard permissions, runtime alert, failed controls</small></div>
+   </div>
+   <div class="col"><h4>Show</h4>
+    <div class="node hot">TotalAI &rsaquo; Insights<small>included in TotalAI subscription (2.1)</small></div>
+    <div class="node hot">TotalAI &rsaquo; AI Workloads<small>container detections with cluster + cloud context</small></div>
+    <div class="node hot">CS &rsaquo; Insights + container Insights tab</div>
+   </div>
+  </div>
+ </div>
+</header>
+
+<style>
+nav.top{position:static;background:var(--bg);border-bottom:1px solid var(--line)}
+@media(min-width:900px){nav.top{position:sticky;top:0;z-index:5}}
+nav.top .scroll{display:flex;gap:4px;white-space:nowrap;padding:8px 0}
+nav.top a{padding:10px 12px;border-radius:6px;text-decoration:none;color:var(--ink);font-size:14.5px;font-weight:500}
+nav.top a:hover,nav.top a:focus-visible{background:var(--card);outline:2px solid var(--acc)}
+</style>
+<nav class="top"><div class="w scroll">
+ <a href="#insights">Insight catalog</a><a href="#signals">What feeds each signal</a><a href="#prereqs">One-time prerequisites</a><a href="#deploy">One-click deploy</a><a href="#prove">Prove it in a lab</a><a href="#validate">Validate</a><a href="#trouble">Troubleshooting</a><a href="#open">Open items</a><a href="#sources">Sources</a>
+</div></nav>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.filters button{font:500 14.5px Inter;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
+.filters button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13.5px}
+.chip{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:10px;margin:2px 4px 2px 0;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.st{font-weight:600;font-size:13px;white-space:nowrap}.st.ok{color:var(--acc)}.st.no{color:var(--coral)}
+.note{border-left:4px solid var(--coral);padding:10px 14px;background:var(--card);margin:16px 0;max-width:80ch}
+</style>
+<section id="insights"><div class="w">
+ <h2>Twelve of the 22 insights ship today with control IDs; the AI Code set needs PM confirmation</h2>
+ <p>Container Security 1.44 (June 30, 2026) added 16 insights, CID 5180–5195. The MCP, AI software and AI model rows on your list map to CID 5184–5195. TotalAI 2.1 (December 2, 2026) brought the same Insights catalog into TotalAI. The ten "AI Code detected on publicly exposed container" variants did not appear in any public release note or insight list I could find, so they are marked unconfirmed.</p>
+ <p class="small mute">Rechecked December 14, 2026 against CS release notes 1.44, 1.45 and 1.46 (Nov 30, 2026), the full TotalCloud List of Insights, TotalAI 2.0 and 2.1 release notes, and TotalAI online help. None list an "AI Code … publicly exposed container" insight. The underlying data is real but early: TotalAI's AI Code tab lists repositories with AI code, and Code Scanning is marked preview in the help. The insights may exist in the in-product Catalog (TotalCloud › Insights › Catalog) ahead of the docs, so check your tenant.</p>
+ <div class="filters" role="group" aria-label="Filter insights">
+  <button data-f="all" aria-pressed="true">All 22</button><button data-f="MCP" aria-pressed="false">MCP server</button><button data-f="SW" aria-pressed="false">AI software</button><button data-f="MOD" aria-pressed="false">AI models</button><button data-f="CODE" aria-pressed="false">AI code</button>
+ </div>
+ <table class="stack" id="itab"><thead><tr><th>CID</th><th>Insight (your wording)</th><th>Signals it needs</th><th>Status</th></tr></thead><tbody></tbody></table>
+ <div class="note small"><b>Wording differences to know before a customer demo.</b> Docs title CID 5188 and 5195 "wildcard access on critical <b>AWS</b> resources", so the wildcard variants are documented for AWS only. CID 5189/5190 say "public container" and CID 5190 reads "TruRisk &gt; 80", which is probably a typo for 800.</div>
+</div></section>
+
+<section id="signals"><div class="w">
+ <h2>Each risk modifier comes from a specific sensor or connector</h2>
+ <p>If one source is missing, the insights that depend on it stay empty. The other insights still work. Rows marked "inferred" are my reading of how the platform works. Docs don't spell them out, so confirm them.</p>
+ <table class="stack" id="stab"><thead><tr><th>Signal</th><th>Source</th><th>What to switch on</th><th>Basis</th></tr></thead><tbody></tbody></table>
+</div></section>
+
+<style>
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;list-style:none;padding:0;margin:0}
+.checks li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.checks b{display:block;font-family:"Inter Tight";font-size:17px;margin-bottom:4px}
+</style>
+<section id="prereqs"><div class="w">
+ <h2>Do these once per tenant before the first cluster</h2>
+ <p>No Helm command can do these platform steps for you. Once they are done, every new cluster is a single command.</p>
+ <ul class="checks">
+  <li><b>Licences and apps</b>TotalAI subscription (it includes AI Insights as of 2.1). Container Security and Container Runtime Sensor apps enabled for the subscription, because CRS events need both.</li>
+  <li><b>Platform versions</b>Container Security 1.45.0+ (prerequisite for TotalAI 2.0 container features). TotalCloud 2.27.0+ and Cloud Agent 7.0 for the rest of TotalAI 2.0.</li>
+  <li><b>Sensor versions</b>Latest <code>qualys-tc</code> chart (2.11.3 on ArtifactHub at time of writing). CRS 1.8.0+ turns on package-in-use detection by default. CS sensor 1.45+.</li>
+  <li><b>Node requirements (CRS)</b>x86_64 or ARM64; containerd, Docker or CRI-O runtime. Field notes: kernel 4.19+, with kernel 6.x needing CRS 1.5+, and CRI-O 1.30+. Re-check the CRS support matrix.</li>
+  <li><b>TotalCloud connector</b>AWS / Azure / GCP connector covering the account that hosts the cluster, with the permissions TotalCloud needs to read IAM and network config. Without it, the "publicly exposed", "excessive permissions" and "wildcard" signals have nothing to join on.</li>
+  <li><b>Activation key and URLs</b>From Container Security &rsaquo; Configurations &rsaquo; Download Sensor: Customer ID, Activation ID, Gateway URL and POD URL. Treat Activation ID like a secret and keep it out of Git and tickets.</li>
+  <li><b>Egress</b>If nodes use a proxy, allowlist the Qualys gateway URLs for your platform (qualys.com/platform-identification).</li>
+  <li><b>AI Code (if required)</b>Code Scanning is in preview, so ask Qualys Support to enable it. Source repositories onboarded as Code assets, or scanned with QScanner's <code>code</code> command in CI, so AI code findings link to images and then to running containers.</li>
+ </ul>
+</div></section>
+
+<style>
+.cb{position:relative;margin:14px 0 22px}
+.cb button{position:absolute;top:8px;right:8px;min-height:36px;padding:0 14px;border-radius:6px;border:0;background:var(--lime);color:#0b2f28;font:600 13.5px Inter;cursor:pointer}
+.cb button:focus-visible{outline:3px solid var(--coral)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0 0 18px;display:grid;gap:8px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:start}
+.steps li::before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font:600 14px Inter}
+</style>
+<section id="deploy"><div class="w">
+ <h2>The script works out the cluster's identity and installs all three sensors in one release</h2>
+ <p>Each cluster needs a different <code>clusterInfoArgs</code> value: the EKS ARN, the AKS resource ID and region, the GKE KRN, or a name for self-managed and OpenShift. Copying those by hand is what makes deployment take more than one click. The script reads them from the node provider IDs and the cloud CLI, then runs one idempotent <code>helm upgrade --install</code>.</p>
+ <ol class="steps">
+  <li><span>Export the four values from Download Sensor, plus <code>CLUSTER_NAME</code> (and <code>LOCATION</code> for GKE, <code>RESOURCE_GROUP</code> for AKS).</span></li>
+  <li><span>Point <code>kubectl</code> at the cluster and run <code>bash qualys-totalai-oneclick.sh</code>.</span></li>
+  <li><span>Add any runtime flags that your Download Sensor page shows for the General sensor to <code>EXTRA_ARGS</code>.</span></li>
+ </ol>
+ <div class="cb"><button data-c="sh">Copy</button><pre><code id="sh">#!/usr/bin/env bash
+# qualys-totalai-oneclick.sh
+# Installs qualys-tc with General sensor + Cluster sensor + Container Runtime Sensor (CRS)
+set -euo pipefail
+
+: "${QUALYS_CUSTOMER_ID:?export QUALYS_CUSTOMER_ID}"
+: "${QUALYS_ACTIVATION_ID:?export QUALYS_ACTIVATION_ID}"
+: "${QUALYS_GATEWAY_URL:?export QUALYS_GATEWAY_URL}"
+: "${QUALYS_POD_URL:?export QUALYS_POD_URL}"
+: "${CLUSTER_NAME:?export CLUSTER_NAME}"
+NS="${NS:-qualys}"
+EXTRA_ARGS="${EXTRA_ARGS:-}"   # e.g. runtime flags from Download Sensor
+
+# 1. Detect platform from node providerID
+PID=$(kubectl get nodes -o jsonpath='{.items[0].spec.providerID}')
+OCP=false
+kubectl api-resources --api-group=config.openshift.io 2&gt;/dev/null | grep -q clusterversions &amp;&amp; OCP=true
+
+CI=()
+if $OCP; then
+  CI=(--set global.clusterInfoArgs.cloudProvider=SELF_MANAGED_K8S
+      --set global.clusterInfoArgs.SELF_MANAGED_K8S.clusterName="$CLUSTER_NAME"
+      --set global.openshift=true
+      --set qcsSensor.crio.enabled=true)
+elif [[ $PID == aws://* ]]; then
+  ARN=$(aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.arn --output text)
+  CI=(--set global.clusterInfoArgs.cloudProvider=AWS
+      --set global.clusterInfoArgs.AWS.arn="$ARN")
+elif [[ $PID == azure://* ]]; then
+  : "${RESOURCE_GROUP:?export RESOURCE_GROUP for AKS}"
+  ID=$(az aks show -g "$RESOURCE_GROUP" -n "$CLUSTER_NAME" --query id -o tsv)
+  REGION=$(az aks show -g "$RESOURCE_GROUP" -n "$CLUSTER_NAME" --query location -o tsv)
+  CI=(--set global.clusterInfoArgs.cloudProvider=AZURE
+      --set global.clusterInfoArgs.AZURE.id="$ID"
+      --set global.clusterInfoArgs.AZURE.region="$REGION")
+elif [[ $PID == gce://* ]]; then
+  : "${LOCATION:?export LOCATION (zone or region) for GKE}"
+  KRN=$(gcloud container clusters describe "$CLUSTER_NAME" --location "$LOCATION" \
+        --format='value(selfLink)' | sed -E 's#^https://[^/]+/v1[^/]*##')
+  CI=(--set global.clusterInfoArgs.cloudProvider=GCP
+      --set global.clusterInfoArgs.GCP.krn="$KRN")
+else
+  CI=(--set global.clusterInfoArgs.cloudProvider=SELF_MANAGED_K8S
+      --set global.clusterInfoArgs.SELF_MANAGED_K8S.clusterName="$CLUSTER_NAME")
+fi
+echo "Platform: ${CI[1]#*=}  OpenShift: $OCP"
+
+# 2. Install / upgrade (idempotent)
+helm repo add qualys-helm-chart https://qualys.github.io/Qualys-Helm-Charts/ 2&gt;/dev/null || true
+helm repo update qualys-helm-chart
+
+helm upgrade --install qualys-tc qualys-helm-chart/qualys-tc \
+  -n "$NS" --create-namespace \
+  --set global.customerId="$QUALYS_CUSTOMER_ID" \
+  --set global.activationId="$QUALYS_ACTIVATION_ID" \
+  --set global.gatewayUrl="$QUALYS_GATEWAY_URL" \
+  --set global.cmsqagPublicUrl="$QUALYS_POD_URL" \
+  --set qcsSensor.enabled=true \
+  --set clusterSensor.enabled=true \
+  --set runtimeSensor.enabled=true \
+  "${CI[@]}" $EXTRA_ARGS
+
+# 3. Wait for rollout
+for ds in $(kubectl get ds -n "$NS" -o name); do kubectl rollout status "$ds" -n "$NS" --timeout=300s; done
+for d  in $(kubectl get deploy -n "$NS" -o name); do kubectl rollout status "$d" -n "$NS" --timeout=300s; done
+kubectl get pods -n "$NS" -o wide</code></pre></div>
+
+ <h3>Scaling past one click per cluster</h3>
+ <p>For a fleet, run the same script from a CI job with a cluster matrix, or move the flags into a <code>values.yaml</code> and ship it with Argo CD or Flux. Keep <code>activationId</code> in a sealed or external secret, not in the values file in Git. On OpenShift, use <code>helm install</code> rather than <code>helm template</code>. If you must template, add <code>--api-versions security.openshift.io/v1</code> so the SCCs render.</p>
+ <div class="note small"><b>Verify before customer use.</b> The provider flags (<code>clusterInfoArgs.*</code>, <code>runtimeSensor.enabled</code>, <code>global.openshift</code>) match the CRS install guide. <code>qcsSensor.enabled</code>, <code>clusterSensor.enabled</code> and <code>global.cmsqagPublicUrl</code> come from the GKE Autopilot guide. <code>qcsSensor.crio.enabled</code> comes from field notes. Diff all of them against <code>helm show values qualys-helm-chart/qualys-tc</code> for the chart version you deploy.</div>
+</div></section>
+
+<section id="prove"><div class="w">
+ <h2>A deliberately exposed lab workload proves the pipeline end to end</h2>
+ <p>Customers' clusters may have no public AI containers, so an empty Insights page proves nothing. This workload builds an MCP server and an AI SDK into the image so the General sensor sees them at scan time. Running the server gives CRS a live process, and a LoadBalancer makes it reachable. Add a small model file such as a <code>.gguf</code> or <code>.safetensors</code> to the image to trigger the AI Models insights.</p>
+ <div class="note small"><b>Lab account only.</b> This creates an internet-facing endpoint. Use a throwaway cloud account, keep it short-lived, and delete it after the demo. Restricting <code>loadBalancerSourceRanges</code> is safer, but it may stop the platform from classifying the container as public. How exposure is computed is an open item.</div>
+ <div class="cb"><button data-c="lab">Copy</button><pre><code id="lab"># Dockerfile
+FROM python:3.12-slim
+RUN pip install --no-cache-dir "mcp[cli]" openai
+COPY server.py /app/server.py
+CMD ["python", "/app/server.py"]
+
+# server.py
+from mcp.server.fastmcp import FastMCP
+mcp = FastMCP("lab", host="0.0.0.0", port=8000)
+@mcp.tool()
+def ping() -&gt; str:
+    return "pong"
+mcp.run(transport="streamable-http")
+
+# ai-lab.yaml  (kubectl apply -f ai-lab.yaml)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ai-lab, namespace: ai-lab}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ai-lab}}
+  template:
+    metadata: {labels: {app: ai-lab}}
+    spec:
+      containers:
+      - name: mcp
+        image: &lt;your-registry&gt;/ai-lab:1
+        ports: [{containerPort: 8000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ai-lab, namespace: ai-lab}
+spec:
+  type: LoadBalancer
+  selector: {app: ai-lab}
+  ports: [{port: 80, targetPort: 8000}]
+
+# To exercise the permission insights on EKS, bind the pod's service account
+# to an IAM role (IRSA / Pod Identity) that has a wildcard or admin policy, in the lab account only.</code></pre></div>
+</div></section>
+
+<style>
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.vgrid div{border-top:3px solid var(--g);padding-top:10px}
+</style>
+<section id="validate"><div class="w">
+ <h2>Check the sensors, then the detections, then the insights</h2>
+ <div class="vgrid">
+  <div><h3>1 · Sensors registered</h3><p class="small"><code>kubectl get pods -n qualys</code> shows the General sensor, Cluster sensor and runtime-sensor pods Running on every node. In the UI, Container Security &rsaquo; Configurations &rsaquo; Sensors lists the runtime sensors.</p></div>
+  <div><h3>2 · Container visible with AI</h3><p class="small">Open Container Security &rsaquo; Assets &rsaquo; Containers, find <code>ai-lab</code>, and check vulns, SCA packages, and Events &rsaquo; Runtime (process + DNS). In TotalAI &rsaquo; AI Workloads, the container should show as a process detection with its cluster and cloud details.</p></div>
+  <div><h3>3 · Insights firing</h3><p class="small">TotalAI &rsaquo; Insights (same catalog as TotalCloud), Container Security &rsaquo; Insights, and the Insights tab on the container details page (CS 1.45). Filter on CID 5184–5195.</p></div>
+ </div>
+ <p class="small mute">Allow for scan and correlation cycles. Image scans, connector syncs and insight evaluation all run on their own schedules, so the first insights can take hours to appear rather than minutes. Ask PM for the expected latency.</p>
+</div></section>
+
+<section id="trouble"><div class="w">
+ <h2>When an insight stays empty, find the missing join</h2>
+ <table class="stack"><thead><tr><th>Symptom</th><th>Likely cause</th><th>Check</th></tr></thead><tbody>
+  <tr><td>No runtime events</td><td>CRS app not enabled, kernel or runtime unsupported, or egress blocked</td><td><code>kubectl logs -n qualys -l &lt;runtime-sensor label&gt;</code>; gateway allowlist; CRS support matrix</td></tr>
+  <tr><td>AI found but no "publicly exposed" insights</td><td>No cloud connector for the account, or cluster identity doesn't match the connector</td><td>Cluster ARN / resource ID / KRN in the Helm values matches the connector's account; LB exists</td></tr>
+  <tr><td>Permission insights empty</td><td>Connector lacks IAM read, workload identity not mapped, or cloud isn't AWS (wildcard variants are AWS-titled)</td><td>Connector permissions; IRSA / Pod Identity role on the pod</td></tr>
+  <tr><td>Cluster shows twice or unnamed</td><td>Wrong or missing <code>clusterInfoArgs</code></td><td>Re-run the script with the right <code>CLUSTER_NAME</code></td></tr>
+  <tr><td>OpenShift pods fail admission</td><td>SCCs not rendered</td><td>Use <code>helm install</code>, or add <code>--api-versions security.openshift.io/v1</code> to <code>helm template</code></td></tr>
+  <tr><td>RHACS already does runtime</td><td>Duplicate eBPF sensors</td><td>Agree ownership with the customer before enabling CRS</td></tr>
+ </tbody></table>
+</div></section>
+
+<section id="open"><div class="w">
+ <h2>Confirm six things with PM before promising one-click to a customer</h2>
+ <ol>
+  <li>Are the ten <b>AI Code detected on publicly exposed container</b> insights GA, and under which CIDs? Which data source do they need: Code assets, QScanner <code>code</code>, or something else?</li>
+  <li>How is <b>publicly exposed</b> computed for a container: from the cloud connector's network path, the K8s Service/Ingress seen by the Cluster sensor, or both?</li>
+  <li>Are <b>wildcard / excessive permission</b> variants AWS-only today, or do they cover Azure and GCP as well?</li>
+  <li>Does <b>MCP server running</b> require CRS process evidence, or can the General sensor's image scan alone trigger it?</li>
+  <li>The exact <code>qualys-tc</code> keys for the latest chart: <code>qcsSensor.enabled</code>, <code>clusterSensor.enabled</code>, <code>cmsqagPublicUrl</code>, and the container-runtime flags.</li>
+  <li>CID 5190 threshold: "&gt; 80" or "&gt; 800"?</li>
+ </ol>
+</div></section>
+
+<section id="sources"><div class="w">
+ <h2>Sources</h2>
+ <ul class="small">
+  <li><a href="https://docs.qualys.com/en/cs/release-notes/container_security/release_1_44.htm">Container Security Release 1.44</a>: June 30, 2026, CID 5180–5195</li>
+  <li><a href="https://docs.qualys.com/en/cs/release-notes/container_security/release_1_45.htm">Container Security Release 1.45</a>: Sept 8, 2026, Insights tab, CRS 1.8.0 package-in-use</li>
+  <li><a href="https://docs.qualys.com/en/ta/release-notes/total_ai/release_2_1.htm">TotalAI Release 2.1</a>: Dec 2, 2026, container AI discovery, AI Insights catalog</li>
+  <li><a href="https://docs.qualys.com/en/ta/release-notes/total_ai/release_2_0.htm">TotalAI Release 2.0</a>: Sept 2, 2026, CS 1.45.0 / Cloud Agent 7.0 prerequisites</li>
+  <li><a href="https://docs.qualys.com/en/crs/latest/crs_usage/install_crs.htm">Installing Container Runtime Sensor</a>: per-cloud Helm commands</li>
+  <li><a href="https://docs.qualys.com/en/crs/latest/get_started/get_started.htm">Getting started with CRS</a>: prerequisites, architectures</li>
+  <li><a href="https://docs.qualys.com/en/cs-sensor/latest/deploying_sensor_in_k8s/deploy_in_gke_autopilot.htm">Deploy in GKE Autopilot</a>: <code>qcsSensor.enabled</code>, <code>clusterSensor.enabled</code>, <code>cmsqagPublicUrl</code></li>
+  <li><a href="https://artifacthub.io/packages/helm/qualys-helm-chart/qualys-tc">qualys-tc on ArtifactHub</a>: chart 2.11.3</li>
+  <li><a href="https://docs.qualys.com/en/cs/latest/container_assets/code_assets.htm">Code Assets</a>: secrets and AI compliance on repositories</li>
+ </ul>
+ <p class="small mute">Compiled December 14, 2026 from public Qualys docs. Re-verify versions before sharing externally.</p>
+</div></section>
+
+<script>
+{
+const I=[
+['5184','MCP server running on publicly exposed container','MCP',['AI','PUB'],1],
+['5185','MCP server running on publicly exposed container with TruRisk > 800','MCP',['AI','PUB','TR'],1],
+['5186','MCP server running on publicly exposed container having critical exploitable vulnerability','MCP',['AI','PUB','CEV'],1],
+['5187','MCP server running on publicly exposed container with excessive cloud permissions','MCP',['AI','PUB','PERM'],1],
+['5188','MCP server running on publicly exposed container with wildcard access on critical cloud resources','MCP',['AI','PUB','WILD'],1],
+['5189','AI software packages detected on publicly exposed container','SW',['AI','PUB'],1],
+['5190','AI software packages detected on publicly exposed container with TruRisk score > 800','SW',['AI','PUB','TR'],1],
+['5191','AI Models detected on publicly exposed container','MOD',['AI','PUB'],1],
+['5192','AI Models detected on publicly exposed container with TruRisk > 800','MOD',['AI','PUB','TR'],1],
+['5193','AI Models detected on publicly exposed container having critical exploitable vulnerability','MOD',['AI','PUB','CEV'],1],
+['5194','AI Models detected on publicly exposed container with excessive cloud permissions','MOD',['AI','PUB','PERM'],1],
+['5195','AI Models detected on publicly exposed container with wildcard access on critical cloud resources','MOD',['AI','PUB','WILD'],1],
+['—','AI Code detected on publicly exposed container','CODE',['CODE','PUB'],0],
+['—','AI Code detected on publicly exposed container with TruRisk > 800','CODE',['CODE','PUB','TR'],0],
+['—','AI Code detected on publicly exposed container with secrets detected','CODE',['CODE','PUB','SEC'],0],
+['—','AI Code detected on publicly exposed container with critical vulnerability','CODE',['CODE','PUB','CV'],0],
+['—','AI Code detected on publicly exposed container with malware','CODE',['CODE','PUB','MAL'],0],
+['—','AI Code detected on publicly exposed container with excessive cloud permissions','CODE',['CODE','PUB','PERM'],0],
+['—','AI Code detected on publicly exposed container with wildcard access on cloud resources','CODE',['CODE','PUB','WILD'],0],
+['—','AI Code detected on publicly exposed container with runtime alert','CODE',['CODE','PUB','RT'],0],
+['—','AI Code with high severity failed controls detected on publicly exposed container','CODE',['CODE','PUB','CTRL'],0],
+['—','AI Code with high severity failed controls detected on publicly exposed container with TruRisk > 800','CODE',['CODE','PUB','CTRL','TR'],0]];
+const L={AI:'AI on container',CODE:'AI code linked',PUB:'Public exposure',TR:'TruRisk > 800',CEV:'Critical exploitable vuln',CV:'Critical vuln',PERM:'Excessive permissions',WILD:'Wildcard access',SEC:'Secrets',MAL:'Malware',RT:'Runtime alert',CTRL:'Failed controls'};
+const S=[
+['AI on container (MCP, software, model)','General sensor image/container scan (SCA, AI model files) + CRS process and package-in-use evidence','qcsSensor.enabled, runtimeSensor.enabled','Docs: CS 1.44 / 1.45, TotalAI 2.1'],
+['AI code linked','Code assets / QScanner code scanning, linked to image then container','Onboard repos or run QScanner in CI','Docs: Code Assets; linkage inferred'],
+['Public exposure','TotalCloud connector network context + Cluster sensor Services/Ingress','Connector for the account; clusterSensor.enabled','Docs: CS 1.35 "Exposed to World" tiles; TotalAI help lists TC Inventory Connector for AI Insights'],
+['TruRisk > 800, critical (exploitable) vuln','General sensor vulnerability scans, TruRisk scoring','qcsSensor.enabled','Docs'],
+['Excessive / wildcard permissions','TotalCloud IAM analysis joined to the pod’s cloud identity','Connector with IAM read; correct clusterInfoArgs','Inferred; wildcard titled AWS'],
+['Secrets','Container Security secret detection on images','General sensor (confirm detection is on in scan settings)','Docs: existing insights CID 5113–5114'],
+['Malware','Container Security malware detection on images','General sensor','Docs: existing insights CID 5115, 5124'],
+['Runtime alert','CRS eBPF detections against runtime policies','runtimeSensor.enabled + runtime policies','Docs: CRS'],
+['Failed controls','Container compliance scanning (CS 1.44) incl. AI agent code checks','TotalAI licence + CS compliance scanning','Docs: CS 1.44']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tb=document.querySelector('#itab tbody');
+const draw=f=>{tb.innerHTML=I.filter(r=>f==='all'||r[2]===f).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${r[3].map(k=>`<span class="chip">${esc(L[k])}</span>`).join('')}</td><td>${r[4]?'<span class="st ok">Documented</span>':'<span class="st no">Not in public docs</span>'}</td></tr>`).join('')};
+draw('all');
+document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw(b.dataset.f)}));
+document.querySelector('#stab tbody').innerHTML=S.map(r=>`<tr>${r.map((c,i)=>`<td>${i===2?`<code>${esc(c)}</code>`:esc(c)}</td>`).join('')}</tr>`).join('');
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById(b.dataset.c).textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1800)}));
+}
+</script>
+</body>
+</html>

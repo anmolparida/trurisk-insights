@@ -1,0 +1,51 @@
+# Publicly exposed AI lab workload. deploy.sh replaces __IMAGE__.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-lab
+  namespace: __NS__
+  # iam/setup-irsa.sh adds: eks.amazonaws.com/role-arn: <role>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-lab
+  namespace: __NS__
+  labels: {app: ai-lab}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ai-lab}}
+  template:
+    metadata:
+      labels: {app: ai-lab}
+    spec:
+      serviceAccountName: ai-lab
+      containers:
+      - name: mcp
+        image: __IMAGE__
+        imagePullPolicy: Always
+        ports: [{containerPort: 8000, name: mcp}]
+        env:
+        - {name: RUNTIME_TRIGGERS, value: "true"}
+        - {name: RUNTIME_TRIGGER_INTERVAL, value: "600"}
+        - {name: MODEL_WORKER, value: "true"}
+        - {name: REFERENCE_MCP, value: "true"}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: "1", memory: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-lab
+  namespace: __NS__
+  annotations:
+    # EKS with AWS Load Balancer Controller: make the NLB internet-facing.
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  selector: {app: ai-lab}
+  ports:
+  - {name: mcp, port: 80, targetPort: 8000}
+  # Optional: limit who can reach it. May stop Qualys counting it as public.
+  # loadBalancerSourceRanges: ["<your-ip>/32"]

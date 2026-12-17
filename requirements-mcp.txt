@@ -1,0 +1,6 @@
+# MCP server runtime (kept current so it starts cleanly)
+mcp[cli]>=1.26,<2
+openai
+# Official MCP reference servers (well-known names for detection)
+mcp-server-time
+mcp-server-fetch

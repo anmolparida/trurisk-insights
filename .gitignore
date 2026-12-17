@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env
+# Public repo? also ignore lab notes with account ID and endpoint:
+# docs/LAB-STATUS.md

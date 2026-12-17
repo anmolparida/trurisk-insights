@@ -1,0 +1,11 @@
+# AI/ML packages pinned to versions with published high/critical CVEs.
+# Installed (not just listed) so SCA in the General sensor sees them in site-packages.
+# Qualys decides which of these count as "critical exploitable"; these are chosen
+# because each version has a public critical or actively exploited CVE.
+ray==2.6.3            # CVE-2023-48022 (ShadowRay, unauthenticated job submission, exploited in the wild)
+langchain==0.0.171    # CVE-2023-29374, CVE-2023-36258 (code execution via chains)
+transformers==4.36.0  # CVE-2024-3568 and later deserialization issues
+pillow==9.0.0         # CVE-2022-22817 (arbitrary expression evaluation)
+aiohttp==3.9.1        # CVE-2024-23334 (path traversal, exploited)
+safetensors
+numpy<2
