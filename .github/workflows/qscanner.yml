@@ -62,7 +62,8 @@ jobs:
             code "${{ github.workspace }}" \
             --scan-types sca,compliance \
             --compliance-benchmarks AI_NIST_RMF,AI_EU_ACT,AI_PCI_DSS \
-            --skip-verify-tls
+            --skip-verify-tls \
+            --log-level debug
 
       # Step 3: Build the container image AFTER the code scan passes
       - name: Build Docker image
@@ -78,7 +79,8 @@ jobs:
             --access-token "$QUALYS_ACCESS_TOKEN" \
             --skip-verify-tls \
             image "${{ env.IMAGE_NAME }}:${{ github.sha }}" \
-            --report-format sarif
+            --report-format sarif \
+            --log-level debug
 
       # --- SARIF upload disabled: this repo's plan doesn't have GitHub Code
       # Scanning available (private repo without GitHub Advanced Security).
