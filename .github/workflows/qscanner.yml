@@ -17,7 +17,7 @@ name: QScanner Container Security Scan -- Code
  
 on:
   push:
-    branches: [ main, qscanner-github-repo-scan, qscanner-github-repo-scan-access-token ]
+    branches: [ main, ca1, us2 ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:   # adds a manual "Run workflow" button in the Actions tab
@@ -58,7 +58,7 @@ jobs:
         run: |
           ./linux-amd64/qscanner \
             --gateway-url "${{ env.QSCANNER_GATEWAY_URL }}" \
-            --access-token "$QUALYS_ACCESS_TOKEN" \
+            --access-token "$QUALYS_ACCESS_TOKEN_CA" \
             code "${{ github.workspace }}" \
             --scan-types sca,compliance \
             --compliance-benchmarks AI_NIST_RMF,AI_EU_ACT,AI_PCI_DSS \
@@ -76,7 +76,7 @@ jobs:
         run: |
           ./linux-amd64/qscanner \
             --gateway-url "${{ env.QSCANNER_GATEWAY_URL }}" \
-            --access-token "$QUALYS_ACCESS_TOKEN" \
+            --access-token "$QUALYS_ACCESS_TOKEN_CA" \
             --skip-verify-tls \
             image "${{ env.IMAGE_NAME }}:${{ github.sha }}" \
             --report-format sarif \
